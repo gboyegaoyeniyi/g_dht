@@ -87,6 +87,8 @@ static esp_err_t g_dht_fetch_data(gpio_num_t pin, uint8_t data[DHT_DATA_BITS]) {
       return err;
     }
 
+    // Calculates the current byte the current bit should be
+    // Uses modulo to id the bits poistion in the byte
     uint8_t b = i / 8;
     uint8_t m = i % 8;
 
@@ -94,6 +96,7 @@ static esp_err_t g_dht_fetch_data(gpio_num_t pin, uint8_t data[DHT_DATA_BITS]) {
         data[b] = 0;
     }
 
+    // Determnies 0 or 1 bit by checking difference in length of  low and high duration
     data[b] |= (high_duration > low_duration) << (7 - m);
     
   }
