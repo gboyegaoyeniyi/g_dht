@@ -2,12 +2,15 @@
 #include "hal/gpio_types.h"
 #include <driver/gpio.h>
 #include <esp_err.h>
+#include <esp_log.h>
 #include <esp_timer.h>
 #include <stdint.h>
 
 #define DHT_TIMER_INTERVAL 2 // 2 us
 #define DHT_DATA_BITS 40
 #define DHT_DATA_BYTE (DHT_DATA_BITS / 8)
+
+static const char *TAG = "dht";
 
 static esp_err_t g_dht_detect_pin_state(gpio_num_t pin, uint32_t timeout,
                                         int target_pin_state,
@@ -31,7 +34,8 @@ static esp_err_t g_dht_detect_pin_state(gpio_num_t pin, uint32_t timeout,
   }
 }
 
-static esp_err_t g_dht_fetch_data(gpio_num_t pin, uint8_t data[DHT_DATA_BITS]) {
+static esp_err_t g_dht_fetch_data(gpio_num_t pin, uint8_t data[DHT_DATA_BITS],
+                                  const char **failed_at) {
 
   esp_err_t err;
   uint32_t low_duration;
@@ -50,6 +54,7 @@ static esp_err_t g_dht_fetch_data(gpio_num_t pin, uint8_t data[DHT_DATA_BITS]) {
   // us. Phase 'B'
   err = g_dht_detect_pin_state(pin, 40, 0, NULL);
   if (err != ESP_OK) {
+    *failed_at = "Phase B";
     return err;
   }
 
@@ -57,12 +62,14 @@ static esp_err_t g_dht_fetch_data(gpio_num_t pin, uint8_t data[DHT_DATA_BITS]) {
   // 88us timeout used to account for software delay
   err = g_dht_detect_pin_state(pin, 88, 1, NULL);
   if (err != ESP_OK) {
+    *failed_at = "Phase C";
     return err;
   }
 
   // Phase 'D'
   err = g_dht_detect_pin_state(pin, 88, 0, NULL);
   if (err != ESP_OK) {
+    *failed_at = "Phase D";
     return err;
   }
 
@@ -92,11 +99,12 @@ static esp_err_t g_dht_fetch_data(gpio_num_t pin, uint8_t data[DHT_DATA_BITS]) {
     uint8_t b = i / 8;
     uint8_t m = i % 8;
 
-    if(!m) {
-        data[b] = 0;
+    if (!m) {
+      data[b] = 0;
     }
 
-    // Determnies 0 or 1 bit by checking difference in length of  low and high duration
+    // Determnies 0 or 1 bit by checking difference in length of  low and high
+    // duration
     data[b] |= (high_duration > low_duration) << (7 - m);
     
   }
