@@ -13,8 +13,8 @@
 static const char *TAG = "dht";
 
 static portMUX_TYPE mux = portMUX_INITIALIZER_UNLOCKED;
-#define PORT_ENTER_CRITICAL() portENTER_CRITICAL(&mux);
-#define PORT_EXIT_CRITICAL() portEXIT_CRITICAL(&mux);
+#define PORT_ENTER_CRITICAL() portENTER_CRITICAL(&mux)
+#define PORT_EXIT_CRITICAL() portEXIT_CRITICAL(&mux)
 
 static esp_err_t g_dht_detect_pin_state(gpio_num_t pin, uint32_t timeout,
                                         int target_pin_state,
@@ -45,11 +45,7 @@ static esp_err_t g_dht_fetch_data(gpio_num_t pin, uint8_t data[DHT_DATA_BYTE],
   uint32_t low_duration;
   uint32_t high_duration;
 
-  // Step 1: Pull the dht low for at least 18ms (1ms for dht22) and release back
-  // to high, wait for dht response
-  //  Phase 'A'
-  gpio_set_level(pin, 0);
-  esp_rom_delay_us(20000); // 20_000 / 1000 => 20ms > 18ms
+  // Setting level to 1 to begin the fetch sequence
   gpio_set_level(pin, 1);
 
   gpio_set_direction(pin, GPIO_MODE_INPUT);
@@ -87,6 +83,7 @@ static esp_err_t g_dht_fetch_data(gpio_num_t pin, uint8_t data[DHT_DATA_BYTE],
     // every bit
     err = g_dht_detect_pin_state(pin, 65, 1, &low_duration);
     if (err != ESP_OK) {
+      *failed_at = "Data bits initialisation";
       return err;
     }
 
@@ -95,6 +92,7 @@ static esp_err_t g_dht_fetch_data(gpio_num_t pin, uint8_t data[DHT_DATA_BYTE],
     // This is to determine if pin is recieving 0 or 1 bit
     err = g_dht_detect_pin_state(pin, 90, 0, &high_duration);
     if (err != ESP_OK) {
+      *failed_at = "Data bits";
       return err;
     }
 
@@ -141,9 +139,16 @@ esp_err_t g_dht_read_data(g_dht_sensor_type_t sensor_type, gpio_num_t pin,
   gpio_set_direction(pin, GPIO_MODE_OUTPUT_OD);
   gpio_set_level(pin, 1);
 
-  // Entering critical mode to lock all process - i guess thats what should be
-  // happening. This should ensure this is th eonly process running as its time
-  // critical
+  // Step 1: Pull the dht low for at least 18ms (1ms for dht22) and release back
+  // to high, wait for dht response
+  //  Phase 'A'
+  gpio_set_level(pin, 0);
+  esp_rom_delay_us(20000); // 20_000 / 1000 => 20ms > 18ms
+  // Ste 2 continue sin fetch_data()
+  //
+  // Entering critical mode to lock interrupt at core - i guess thats what
+  // should be happening. This should ensure this is the only process running as
+  // its time critical
   PORT_ENTER_CRITICAL();
   esp_err_t result = g_dht_fetch_data(pin, data, &failed_at);
   PORT_EXIT_CRITICAL();
