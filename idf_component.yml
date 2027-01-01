@@ -1,0 +1,16 @@
+version: "0.1.0"
+description: ESP-IDF driver for DHT11 and DHT22 (AM2301) temperature and humidity sensors
+url: https://github.com/gboyegaoyeniyi/g_dht
+repository: https://github.com/gboyegaoyeniyi/g_dht.git
+license: MIT
+tags:
+  - dht11
+  - dht22
+  - am2301
+  - temperature
+  - humidity
+  - sensor
+dependencies:
+  idf: ">=5.3"
+examples:
+  - path: example/default
