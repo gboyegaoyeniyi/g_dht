@@ -1,23 +1,15 @@
+#include "dht.h"
 #include "esp_bit_defs.h"
+#include "esp_log.h"
 #include "esp_rom_sys.h"
-#include "hal/gpio_types.h"
+#include "esp_timer.h"
 #include <driver/gpio.h>
-#include <esp_err.h>
-#include <esp_log.h>
-#include <esp_timer.h>
-#include <stdint.h>
 
 #define DHT_TIMER_INTERVAL 2 // 2 us
 #define DHT_DATA_BITS 40
 #define DHT_DATA_BYTE (DHT_DATA_BITS / 8)
 
 static const char *TAG = "dht";
-
-typedef enum {
-  DHT_TYPE_DHT11 = 0,
-  DHT_TYPE_AM2301, // dht22
-
-} g_dht_sensor_type_t;
 
 static esp_err_t g_dht_detect_pin_state(gpio_num_t pin, uint32_t timeout,
                                         int target_pin_state,
@@ -41,7 +33,7 @@ static esp_err_t g_dht_detect_pin_state(gpio_num_t pin, uint32_t timeout,
   }
 }
 
-static esp_err_t g_dht_fetch_data(gpio_num_t pin, uint8_t data[DHT_DATA_BITS],
+static esp_err_t g_dht_fetch_data(gpio_num_t pin, uint8_t data[DHT_DATA_BYTE],
                                   const char **failed_at) {
 
   esp_err_t err;
@@ -88,7 +80,7 @@ static esp_err_t g_dht_fetch_data(gpio_num_t pin, uint8_t data[DHT_DATA_BITS],
     // 65us to account for software delay, low duration checks, how long it
     // stayed low to determine the starts signal for the 50 us starts signal at
     // every bit
-    err = g_dht_detect_pin_state(pin, 65, 0, &low_duration);
+    err = g_dht_detect_pin_state(pin, 65, 1, &low_duration);
     if (err != ESP_OK) {
       return err;
     }
@@ -96,7 +88,7 @@ static esp_err_t g_dht_fetch_data(gpio_num_t pin, uint8_t data[DHT_DATA_BITS],
     // 90us also to account for software delays or whatever delays, high
     // duration to check for how long the pin stayed high.
     // This is to determine if pin is recieving 0 or 1 bit
-    err = g_dht_detect_pin_state(pin, 90, 1, &high_duration);
+    err = g_dht_detect_pin_state(pin, 90, 0, &high_duration);
     if (err != ESP_OK) {
       return err;
     }
@@ -135,9 +127,8 @@ static esp_err_t g_dht_convert_data_bits(g_dht_sensor_type_t sensor_type,
   return data;
 }
 
-static esp_err_t g_dht_read_data(g_dht_sensor_type_t sensor_type,
-                                 gpio_num_t pin, int16_t *humidity,
-                                 int16_t *temperature) {
+esp_err_t g_dht_read_data(g_dht_sensor_type_t sensor_type, gpio_num_t pin,
+                          int16_t *humidity, int16_t *temperature) {
   uint8_t data[DHT_DATA_BYTE] = {0};
 
   const char *failed_at = NULL;
