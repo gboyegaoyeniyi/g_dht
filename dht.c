@@ -1,10 +1,12 @@
 #include "dht.h"
 #include "esp_bit_defs.h"
+#include "esp_err.h"
 #include "esp_log.h"
 #include "esp_rom_sys.h"
 #include "esp_timer.h"
 #include <driver/gpio.h>
 #include <freertos/FreeRTOS.h>
+#include <stdint.h>
 
 #define DHT_TIMER_INTERVAL 2 // 2 us
 #define DHT_DATA_BITS 40
@@ -174,6 +176,23 @@ esp_err_t g_dht_read_data(g_dht_sensor_type_t sensor_type, gpio_num_t pin,
 
   if (temperature)
     *temperature = g_dht_convert_data_bits(sensor_type, data[2], data[3]);
+
+  return ESP_OK;
+}
+
+esp_err_t g_dht_float_data(g_dht_sensor_type_t sensor_type, gpio_num_t pin,
+                           float *humidity, float *temperature) {
+  int16_t i_humidity, i_temperature;
+  esp_err_t result =
+      g_dht_read_data(sensor_type, pin, &i_humidity, &i_temperature);
+
+  if (result != ESP_OK)
+    return result;
+
+  if (humidity)
+    *humidity = i_humidity / 10.0;
+  if (temperature)
+    *temperature = i_temperature / 10.0;
 
   return ESP_OK;
 }

@@ -15,4 +15,7 @@ typedef enum {
 esp_err_t g_dht_read_data(g_dht_sensor_type_t sensor_type, gpio_num_t pin,
                           int16_t *humidity, int16_t *temperature);
 
+esp_err_t g_dht_float_data(g_dht_sensor_type_t sensor_type, gpio_num_t pin,
+                          float *humidity, float *temperature);
+
 #endif
