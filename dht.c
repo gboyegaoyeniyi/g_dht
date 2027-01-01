@@ -4,12 +4,17 @@
 #include "esp_rom_sys.h"
 #include "esp_timer.h"
 #include <driver/gpio.h>
+#include <freertos/FreeRTOS.h>
 
 #define DHT_TIMER_INTERVAL 2 // 2 us
 #define DHT_DATA_BITS 40
 #define DHT_DATA_BYTE (DHT_DATA_BITS / 8)
 
 static const char *TAG = "dht";
+
+static portMUX_TYPE mux = portMUX_INITIALIZER_UNLOCKED;
+#define PORT_ENTER_CRITICAL() portENTER_CRITICAL(&mux);
+#define PORT_EXIT_CRITICAL() portEXIT_CRITICAL(&mux);
 
 static esp_err_t g_dht_detect_pin_state(gpio_num_t pin, uint32_t timeout,
                                         int target_pin_state,
@@ -136,9 +141,14 @@ esp_err_t g_dht_read_data(g_dht_sensor_type_t sensor_type, gpio_num_t pin,
   gpio_set_direction(pin, GPIO_MODE_OUTPUT_OD);
   gpio_set_level(pin, 1);
 
+  // Entering critical mode to lock all process - i guess thats what should be
+  // happening. This should ensure this is th eonly process running as its time
+  // critical
+  PORT_ENTER_CRITICAL();
   esp_err_t result = g_dht_fetch_data(pin, data, &failed_at);
+  PORT_EXIT_CRITICAL();
 
-  // Restoring the pin direction after the calling the fetch, as the pin ode
+  // Restoring the pin direction after the calling the fetch, as the pin mode
   // would have been changed in the call
   gpio_set_direction(pin, GPIO_MODE_OUTPUT_OD);
   gpio_set_level(pin, 1);
