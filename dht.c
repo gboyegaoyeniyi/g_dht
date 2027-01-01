@@ -1,3 +1,4 @@
+#include "esp_bit_defs.h"
 #include "esp_rom_sys.h"
 #include "hal/gpio_types.h"
 #include <driver/gpio.h>
@@ -11,6 +12,12 @@
 #define DHT_DATA_BYTE (DHT_DATA_BITS / 8)
 
 static const char *TAG = "dht";
+
+typedef enum {
+  DHT_TYPE_DHT11 = 0,
+  DHT_TYPE_AM2301, // dht22
+
+} g_dht_sensor_type_t;
 
 static esp_err_t g_dht_detect_pin_state(gpio_num_t pin, uint32_t timeout,
                                         int target_pin_state,
@@ -106,7 +113,61 @@ static esp_err_t g_dht_fetch_data(gpio_num_t pin, uint8_t data[DHT_DATA_BITS],
     // Determnies 0 or 1 bit by checking difference in length of  low and high
     // duration
     data[b] |= (high_duration > low_duration) << (7 - m);
-    
   }
+  return ESP_OK;
+}
+
+static esp_err_t g_dht_convert_data_bits(g_dht_sensor_type_t sensor_type,
+                                         uint8_t msb, uint8_t lsb) {
+  int16_t data;
+
+  if (sensor_type == DHT_TYPE_DHT11) {
+    data = msb * 10 + lsb;
+  } else {
+    data = msb & 0x7F;
+    data <<= 8;
+    data |= lsb;
+
+    if (msb & BIT(7))
+      data = -data;
+  }
+
+  return data;
+}
+
+static esp_err_t g_dht_read_data(g_dht_sensor_type_t sensor_type,
+                                 gpio_num_t pin, int16_t *humidity,
+                                 int16_t *temperature) {
+  uint8_t data[DHT_DATA_BYTE] = {0};
+
+  const char *failed_at = NULL;
+
+  gpio_set_direction(pin, GPIO_MODE_OUTPUT_OD);
+  gpio_set_level(pin, 1);
+
+  esp_err_t result = g_dht_fetch_data(pin, data, &failed_at);
+
+  // Restoring the pin direction after the calling the fetch, as the pin ode
+  // would have been changed in the call
+  gpio_set_direction(pin, GPIO_MODE_OUTPUT_OD);
+  gpio_set_level(pin, 1);
+
+  if (result != ESP_OK) {
+    ESP_LOGE(TAG, "Timeout at %s", failed_at);
+    return result;
+  }
+
+  if (data[4] != ((data[0] + data[1] + data[2] + data[3]) & 0xFF)) {
+    ESP_LOGE(TAG, "Checksum failed, invalid data has been read from the sensor "
+                  "- try again");
+    return ESP_ERR_INVALID_CRC;
+  }
+
+  if (humidity)
+    *humidity = g_dht_convert_data_bits(sensor_type, data[0], data[1]);
+
+  if (temperature)
+    *temperature = g_dht_convert_data_bits(sensor_type, data[2], data[3]);
+
   return ESP_OK;
 }
